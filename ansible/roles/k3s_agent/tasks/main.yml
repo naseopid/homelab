@@ -1,0 +1,23 @@
+---
+- name: Read the server join token
+  ansible.builtin.slurp:
+    src: /var/lib/rancher/k3s/server/node-token
+  delegate_to: k3s-server-01
+  become: true
+  register: k3s_token_file
+  no_log: true
+
+- name: Set the join token fact
+  ansible.builtin.set_fact:
+    k3s_token: "{{ k3s_token_file.content | b64decode | trim }}"
+  no_log: true
+
+- name: Install k3s agent
+  ansible.builtin.shell: |
+    curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.31.2+k3s1 \
+      K3S_URL=https://k3s.homelab.local:6443 \
+      K3S_TOKEN={{ k3s_token }} sh -s - agent
+  args:
+    creates: /usr/local/bin/k3s
+  become: true
+  no_log: true
