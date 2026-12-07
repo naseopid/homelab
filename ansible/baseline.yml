@@ -1,0 +1,31 @@
+- name: Baseline all homelab VMs
+  hosts: k3s:utility
+  become: true
+  tasks:
+    - name: Update apt cache and upgrade packages
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        autoremove: true
+
+    - name: Install baseline packages
+      ansible.builtin.apt:
+        name:
+          - curl
+          - vim
+          - htop
+          - qemu-guest-agent
+          - ca-certificates
+        state: present
+
+    - name: Set timezone to America/Toronto
+      community.general.timezone:
+        name: America/Toronto
+
+    - name: Deploy /etc/hosts from inventory
+      ansible.builtin.template:
+        src: templates/hosts.j2
+        dest: /etc/hosts
+        owner: root
+        group: root
+        mode: "0644"
