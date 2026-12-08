@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ola://homelab — Oladipupo | DevOps / SRE</title>
+  <meta name="description" content="Terminal-style personal site for Oladipupo — senior DevOps/SRE engineer. Monitoring, SLIs/SLOs, and a Proxmox + k3s homelab.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Header: static identity + live location breadcrumb -->
+    <header id="topbar">
+      <span class="brand">ola://homelab</span>
+      <span class="loc">location: <span id="location">~</span></span>
+      <span class="hint">type <code>help</code> to begin</span>
+    </header>
+
+    <!-- Sidebar: the virtual filesystem at a glance (updates as you cd) -->
+    <aside id="sidebar">
+      <div class="side-title">filesystem</div>
+      <div id="side-tree"></div>
+      <div class="side-title">shortcuts</div>
+      <ul class="side-links">
+        <li><button data-cmd="home">home</button></li>
+        <li><button data-cmd="about">about</button></li>
+        <li><button data-cmd="projects">projects</button></li>
+        <li><button data-cmd="notes">notes</button></li>
+        <li><button data-cmd="slo">slo</button></li>
+        <li><button data-cmd="drills">drills</button></li>
+        <li><button data-cmd="contact">contact</button></li>
+      </ul>
+    </aside>
+
+    <!-- The terminal itself -->
+    <main id="terminal" aria-label="Terminal">
+      <div id="output"></div>
+      <div id="input-line">
+        <span id="prompt">ola@ola-esan.com:~$</span>
+        <input id="input" type="text" autocomplete="off" autocapitalize="off"
+               spellcheck="false" aria-label="Terminal input">
+      </div>
+    </main>
+
+    <!-- Service level pane: website SLOs (targets for now) -->
+    <aside id="slo-pane" aria-label="Service level objectives">
+      <div class="slo-title">service level</div>
+      <p class="slo-note">targets — placeholders until Phase 4 observability ships live data</p>
+      <div class="slo-card">
+        <div class="slo-name">availability</div>
+        <div class="slo-target">target <span class="hl">99.9%</span> · 30 days</div>
+        <div class="slo-sli">SLI: successful requests / total requests</div>
+        <div class="slo-budget">error budget remaining: <span class="hl">— no data yet</span></div>
+        <div class="slo-meta">99.9% over 30 days ≈ 43 min allowed downtime</div>
+      </div>
+      <div class="slo-card">
+        <div class="slo-name">latency</div>
+        <div class="slo-target">target <span class="hl">95% of requests &lt; 300 ms</span></div>
+        <div class="slo-sli">SLI: requests served in under 300 ms</div>
+        <div class="slo-budget">error budget remaining: <span class="hl">— no data yet</span></div>
+        <div class="slo-meta">measured at the 95th percentile (p95)</div>
+      </div>
+      <div class="slo-foot">live data: Phase 4 — kube-prometheus-stack recording rules + burn-rate alerts</div>
+    </aside>
+  </div>
+
+  <script src="terminal.js"></script>
+</body>
+</html>
