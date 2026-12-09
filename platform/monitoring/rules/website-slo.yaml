@@ -1,0 +1,130 @@
+# Website SLO recording rules + burn-rate alerts, and disk-usage alerts.
+#
+# Metric source — read this first:
+#   Website traffic arrives via the Cloudflare Tunnel straight to the
+#   website Service, bypassing Traefik, and the nginx pods expose no
+#   metrics. So neither Traefik nor nginx metrics can measure the SLI
+#   today. Instead a blackbox exporter probes the website Service from
+#   inside the cluster every 30s (see ../manifests/blackbox.yaml):
+#     availability SLI = probe_success
+#     latency SLI      = share of probes completing in < 300ms
+#   This is a synthetic, in-cluster measurement: it proves the site is
+#   up and fast from the cluster's point of view, not from a visitor's.
+#   A future step is an external probe of https://ola-esan.com (which
+#   would also cover the tunnel + Cloudflare path).
+#
+# SLO targets match the site's SLO pane: 99.9% availability / 30d
+# (error budget 0.1%), 95% of requests < 300ms.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: website-slo
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: website-slo-recording
+      interval: 30s
+      rules:
+        # Error ratio over the windows the burn-rate alerts need.
+        - record: website:sli_error:ratio_rate5m
+          expr: |
+            1 - avg_over_time(probe_success{job="probe/monitoring/website"}[5m])
+        - record: website:sli_error:ratio_rate30m
+          expr: |
+            1 - avg_over_time(probe_success{job="probe/monitoring/website"}[30m])
+        - record: website:sli_error:ratio_rate1h
+          expr: |
+            1 - avg_over_time(probe_success{job="probe/monitoring/website"}[1h])
+        - record: website:sli_error:ratio_rate6h
+          expr: |
+            1 - avg_over_time(probe_success{job="probe/monitoring/website"}[6h])
+        - record: website:sli_error:ratio_rate3d
+          expr: |
+            1 - avg_over_time(probe_success{job="probe/monitoring/website"}[3d])
+        # Latency SLI: share of probes under 300ms, 1h window.
+        - record: website:sli_latency_ok:ratio_rate1h
+          expr: |
+            avg_over_time(
+              (probe_duration_seconds{job="probe/monitoring/website"} < bool 0.3)[1h:30s]
+            )
+
+    - name: website-slo-alerts
+      rules:
+        # Multi-window burn-rate alerts for the 99.9% SLO
+        # (error budget = 0.001). Fast burn pages, slow burn tickets —
+        # here both route to the null receiver until one exists.
+        - alert: WebsiteErrorBudgetBurnFast
+          expr: |
+            website:sli_error:ratio_rate1h > (14.4 * 0.001)
+            and
+            website:sli_error:ratio_rate5m > (14.4 * 0.001)
+          for: 2m
+          labels:
+            severity: page
+          annotations:
+            summary: "Website burning error budget fast (14.4x)"
+            description: "At this rate the 30-day 99.9% budget is gone in ~2 days."
+        - alert: WebsiteErrorBudgetBurnSlow
+          expr: |
+            website:sli_error:ratio_rate6h > (6 * 0.001)
+            and
+            website:sli_error:ratio_rate30m > (6 * 0.001)
+          for: 15m
+          labels:
+            severity: page
+          annotations:
+            summary: "Website burning error budget (6x)"
+            description: "At this rate the 30-day 99.9% budget is gone in ~5 days."
+        - alert: WebsiteErrorBudgetBurnTicket
+          expr: |
+            website:sli_error:ratio_rate3d > (1 * 0.001)
+            and
+            website:sli_error:ratio_rate6h > (1 * 0.001)
+          for: 1h
+          labels:
+            severity: ticket
+          annotations:
+            summary: "Website error budget burning at budget rate (1x)"
+            description: "Sustained errors at the full budget rate; investigate before it accelerates."
+        - alert: WebsiteLatencySLOBreach
+          expr: |
+            website:sli_latency_ok:ratio_rate1h < 0.95
+          for: 15m
+          labels:
+            severity: ticket
+          annotations:
+            summary: "Website latency SLI below 95% under 300ms (1h)"
+            description: "Synthetic in-cluster probes are slower than the 300ms target."
+
+    - name: disk-usage-alerts
+      rules:
+        # Thin-pool overcommit on both Proxmox nodes makes disk growth
+        # the lab's quiet killer; warn at 70%, page at 85%.
+        - alert: NodeDiskUsageHigh
+          expr: |
+            100 * (1 - (
+              node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs", mountpoint="/"}
+              /
+              node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs", mountpoint="/"}
+            )) > 70
+          for: 15m
+          labels:
+            severity: ticket
+          annotations:
+            summary: "Node {{ $labels.instance }} root disk above 70%"
+            description: "Check Prometheus/Loki growth and thin-pool headroom."
+        - alert: NodeDiskUsageCritical
+          expr: |
+            100 * (1 - (
+              node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs", mountpoint="/"}
+              /
+              node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs", mountpoint="/"}
+            )) > 85
+          for: 5m
+          labels:
+            severity: page
+          annotations:
+            summary: "Node {{ $labels.instance }} root disk above 85%"
+            description: "Free space or expand storage before the thin pool fills."
