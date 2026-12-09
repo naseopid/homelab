@@ -1,0 +1,51 @@
+# Argo CD Application for the Phase 4 observability stack.
+#
+# Pattern: multi-source application.
+#   Source 1: the upstream kube-prometheus-stack Helm chart (pinned),
+#             with values taken from this repo via the $values reference.
+#   Source 2: plain manifests from this repo (SLO PrometheusRules,
+#             blackbox exporter + Probe) that the chart does not ship.
+# This keeps one Application to review/merge, chart upgrades as a
+# one-line version bump in a PR, and all local config in Git.
+#
+# The root app-of-apps syncs apps/ non-recursively, so dropping this
+# file into apps/ is all it takes for Argo CD to pick it up.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 94.4.2
+      helm:
+        releaseName: monitoring
+        valueFiles:
+          - $values/platform/monitoring/values.yaml
+    - repoURL: https://github.com/naseopid/homelab.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/naseopid/homelab.git
+      targetRevision: main
+      path: platform/monitoring
+      directory:
+        recurse: true
+        # values.yaml is Helm input, not a manifest to apply.
+        exclude: "values.yaml"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # kube-prometheus-stack ships very large CRDs; server-side apply
+      # avoids the client-side annotation size limit on first install.
+      - ServerSideApply=true

@@ -1,0 +1,148 @@
+# kube-prometheus-stack values, trimmed for the homelab.
+#
+# Sizing assumptions: agent-01 (Dell, 16GB RAM / 48GB disk) is the main
+# workload node; both Proxmox nodes run thin-provisioned storage with
+# overcommit warnings, so every PVC here is capped and Prometheus
+# retention is size-capped first, time-capped second.
+
+# --- Components k3s does not expose -------------------------------------
+# k3s embeds etcd in the server process and does not expose the
+# controller-manager, scheduler, or kube-proxy metrics endpoints the
+# chart expects by default (they bind to localhost / need extra flags).
+# Scraping them as-is only produces permanently-down targets, so they
+# are disabled. Revisit if the k3s server is ever started with
+# --etcd-expose-metrics and matching bind-address flags.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+# API server, kubelet, node-exporter and kube-state-metrics scraping
+# all work on k3s out of the box and stay enabled.
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+prometheus:
+  prometheusSpec:
+    # Pin Prometheus to the Dell agent: it has the RAM headroom and the
+    # plan already reserves it for observability. (Node name as joined
+    # to k3s; adjust if the hostname differs.)
+    nodeSelector:
+      kubernetes.io/hostname: k3s-agent-01
+    scrapeInterval: 30s
+    # Size cap first (25GB), time cap second (30d): whichever hits
+    # first wins, so a cardinality accident cannot fill the thin pool.
+    retention: 30d
+    retentionSize: 25GB
+    resources:
+      requests:
+        cpu: 250m
+        memory: 1Gi
+      limits:
+        cpu: "1"
+        memory: 2Gi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              # 30Gi PVC for a 25GB retention cap: headroom for WAL
+              # and compaction without unbounded growth.
+              storage: 30Gi
+    # Pick up PrometheusRules / ServiceMonitors / Probes from Git
+    # (platform/monitoring/manifests) regardless of Helm labels.
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+
+alertmanager:
+  # TODO: no real receiver yet. Alerts route to a null receiver so the
+  # pipeline is exercised end to end without paging anyone. When a
+  # receiver exists (email/Telegram/etc.), put its credentials in a
+  # Sealed Secret and reference them here — never plaintext in Git.
+  config:
+    route:
+      receiver: "null"
+      group_by: ["alertname", "namespace"]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+    receivers:
+      - name: "null"
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
+      limits:
+        cpu: 100m
+        memory: 128Mi
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 2Gi
+
+grafana:
+  # Admin password comes from a pre-created Secret (see README for the
+  # Sealed Secrets step). No plaintext password in Git, ever.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  persistence:
+    enabled: true
+    storageClassName: local-path
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  # Chart default dashboards on; dashboards-as-code from Git come via
+  # the sidecar watching ConfigMaps labelled grafana_dashboard=1
+  # (add them under platform/monitoring/manifests as needed).
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+
+# Default dashboards for the stack (node, kubelet, Prometheus itself).
+defaultDashboardsEnabled: true
+
+kubeStateMetrics:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi

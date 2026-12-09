@@ -1,0 +1,100 @@
+# Blackbox exporter + Probe: the website SLI source.
+#
+# Why this exists: website traffic comes through the Cloudflare Tunnel
+# directly to the website Service (Traefik never sees it) and the nginx
+# pods expose no metrics. A synthetic probe of the Service from inside
+# the cluster is the minimal honest SLI source. It measures the site
+# from the cluster's point of view; probing the public URL from outside
+# is a later step (it would also cover tunnel + Cloudflare).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: blackbox-exporter
+  namespace: monitoring
+data:
+  config.yml: |
+    modules:
+      http_2xx:
+        prober: http
+        timeout: 5s
+        http:
+          valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+          method: GET
+          fail_if_not_ssl: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blackbox-exporter
+  namespace: monitoring
+  labels:
+    app: blackbox-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: blackbox-exporter
+  template:
+    metadata:
+      labels:
+        app: blackbox-exporter
+    spec:
+      containers:
+        - name: blackbox-exporter
+          image: prom/blackbox-exporter:v0.25.0
+          args:
+            - --config.file=/etc/blackbox_exporter/config.yml
+          ports:
+            - name: http
+              containerPort: 9115
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/blackbox_exporter
+      volumes:
+        - name: config
+          configMap:
+            name: blackbox-exporter
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: blackbox-exporter
+  namespace: monitoring
+  labels:
+    app: blackbox-exporter
+spec:
+  selector:
+    app: blackbox-exporter
+  ports:
+    - name: http
+      port: 9115
+      targetPort: http
+---
+# Prometheus-operator Probe: scrapes the exporter every 30s, probing
+# the website Service. Produces probe_success / probe_duration_seconds
+# with job="probe/monitoring/website", which the SLO rules consume.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: website
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  jobName: probe/monitoring/website
+  interval: 30s
+  module: http_2xx
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+    path: /probe
+  targets:
+    staticConfig:
+      static:
+        - http://website.website.svc.cluster.local/
