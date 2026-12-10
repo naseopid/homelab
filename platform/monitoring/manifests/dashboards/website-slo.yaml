@@ -1,0 +1,182 @@
+# Website SLO dashboard (Grafana, dashboards-as-code).
+#
+# What it is: the first dashboard built on the Phase 4 stack, showing the
+# website's two SLIs from the blackbox probe data verified 2026-12-10
+# (probe/monitoring/website UP, Grafana login working).
+#
+# How it reaches Grafana: the kube-prometheus-stack Grafana sidecar watches
+# ConfigMaps labelled grafana_dashboard=1 (see values.yaml) and loads the
+# JSON automatically — no manual import, no UI edits to lose.
+# The monitoring Argo CD Application syncs platform/monitoring/ recursively,
+# so dropping this file in manifests/dashboards/ is all it takes.
+#
+# Queries reuse the same metrics as rules/website-slo.yaml:
+#   availability = avg_over_time(probe_success)  (target 99.9% / 30d)
+#   latency      = share of probe_duration_seconds < 0.3s (target 95%)
+# Both are synthetic, in-cluster measurements (see the rules file header).
+# Note: 30d availability needs 30d of probe history; until then the panel
+# shows the window available so far — do not read it as a full-month SLO.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-website-slo
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  website-slo.json: |
+    {
+      "title": "Website SLO",
+      "uid": "website-slo",
+      "tags": ["slo", "website", "homelab"],
+      "timezone": "browser",
+      "editable": true,
+      "graphTooltip": 1,
+      "panels": [
+        {
+          "id": 1,
+          "title": "Availability (30d) — target 99.9%",
+          "type": "stat",
+          "gridPos": {"h": 8, "w": 8, "x": 0, "y": 0},
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "targets": [
+            {
+              "expr": "100 * avg_over_time(probe_success{job=\"probe/monitoring/website\"}[30d])",
+              "legendFormat": "availability %",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 99,
+              "max": 100,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {"color": "red", "value": 99},
+                  {"color": "yellow", "value": 99.9},
+                  {"color": "green", "value": 99.95}
+                ]
+              }
+            }
+          },
+          "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto"}
+        },
+        {
+          "id": 2,
+          "title": "Error budget remaining (30d) — budget 0.1%",
+          "type": "stat",
+          "gridPos": {"h": 8, "w": 8, "x": 8, "y": 0},
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "targets": [
+            {
+              "expr": "100 * (1 - (1 - avg_over_time(probe_success{job=\"probe/monitoring/website\"}[30d])) / 0.001)",
+              "legendFormat": "budget %",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {"color": "red", "value": 0},
+                  {"color": "yellow", "value": 25},
+                  {"color": "green", "value": 50}
+                ]
+              }
+            }
+          },
+          "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto"}
+        },
+        {
+          "id": 3,
+          "title": "Latency: % probes < 300ms (1h) — target 95%",
+          "type": "stat",
+          "gridPos": {"h": 8, "w": 8, "x": 16, "y": 0},
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "targets": [
+            {
+              "expr": "100 * avg_over_time((probe_duration_seconds{job=\"probe/monitoring/website\"} < bool 0.3)[1h:30s])",
+              "legendFormat": "fast %",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 90,
+              "max": 100,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {"color": "red", "value": 90},
+                  {"color": "yellow", "value": 95},
+                  {"color": "green", "value": 98}
+                ]
+              }
+            }
+          },
+          "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto"}
+        },
+        {
+          "id": 4,
+          "title": "Probe success over time",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "targets": [
+            {
+              "expr": "avg_over_time(probe_success{job=\"probe/monitoring/website\"}[5m])",
+              "legendFormat": "probe_success (5m avg)",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}}
+        },
+        {
+          "id": 5,
+          "title": "Probe duration (p50 / p95)",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "targets": [
+            {
+              "expr": "quantile_over_time(0.5, probe_duration_seconds{job=\"probe/monitoring/website\"}[5m])",
+              "legendFormat": "p50",
+              "refId": "A"
+            },
+            {
+              "expr": "quantile_over_time(0.95, probe_duration_seconds{job=\"probe/monitoring/website\"}[5m])",
+              "legendFormat": "p95",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {"defaults": {"unit": "s"}}
+        },
+        {
+          "id": 6,
+          "title": "Error budget burn rate (1h vs 6h)",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 24, "x": 0, "y": 16},
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "targets": [
+            {
+              "expr": "website:sli_error:ratio_rate1h / 0.001",
+              "legendFormat": "burn 1h (x budget)",
+              "refId": "A"
+            },
+            {
+              "expr": "website:sli_error:ratio_rate6h / 0.001",
+              "legendFormat": "burn 6h (x budget)",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {"defaults": {"unit": "short", "min": 0}}
+        }
+      ]
+    }
