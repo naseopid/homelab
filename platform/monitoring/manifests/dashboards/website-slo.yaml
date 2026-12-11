@@ -38,7 +38,7 @@ data:
           "title": "Availability (30d) — target 99.9%",
           "type": "stat",
           "gridPos": {"h": 8, "w": 8, "x": 0, "y": 0},
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {
               "expr": "100 * avg_over_time(probe_success{job=\"probe/monitoring/website\"}[30d])",
@@ -68,7 +68,7 @@ data:
           "title": "Error budget remaining (30d) — budget 0.1%",
           "type": "stat",
           "gridPos": {"h": 8, "w": 8, "x": 8, "y": 0},
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {
               "expr": "100 * (1 - (1 - avg_over_time(probe_success{job=\"probe/monitoring/website\"}[30d])) / 0.001)",
@@ -98,7 +98,7 @@ data:
           "title": "Latency: % probes < 300ms (1h) — target 95%",
           "type": "stat",
           "gridPos": {"h": 8, "w": 8, "x": 16, "y": 0},
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {
               "expr": "100 * avg_over_time((probe_duration_seconds{job=\"probe/monitoring/website\"} < bool 0.3)[1h:30s])",
@@ -128,7 +128,7 @@ data:
           "title": "Probe success over time",
           "type": "timeseries",
           "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {
               "expr": "avg_over_time(probe_success{job=\"probe/monitoring/website\"}[5m])",
@@ -143,7 +143,7 @@ data:
           "title": "Probe duration (p50 / p95)",
           "type": "timeseries",
           "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {
               "expr": "quantile_over_time(0.5, probe_duration_seconds{job=\"probe/monitoring/website\"}[5m])",
@@ -163,7 +163,7 @@ data:
           "title": "Error budget burn rate (1h vs 6h)",
           "type": "timeseries",
           "gridPos": {"h": 8, "w": 24, "x": 0, "y": 16},
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
           "targets": [
             {
               "expr": "website:sli_error:ratio_rate1h / 0.001",
