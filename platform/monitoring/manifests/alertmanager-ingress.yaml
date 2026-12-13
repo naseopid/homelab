@@ -16,3 +16,6 @@ spec:
                 name: monitoring-kube-prometheus-alertmanager
                 port:
                   number: 9093
+  tls:
+    - hosts:
+        - alertmanager.homelab.local

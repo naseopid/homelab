@@ -16,3 +16,6 @@ spec:
                 name: monitoring-grafana
                 port:
                   number: 80
+  tls:
+    - hosts:
+        - grafana.homelab.local
