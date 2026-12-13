@@ -13,7 +13,7 @@ metadata:
   namespace: argocd
 spec:
   entryPoints:
-    - web
+    - websecure
   routes:
     - match: Host(`argocd.homelab.local`)
       kind: Rule
