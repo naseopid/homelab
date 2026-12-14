@@ -20,3 +20,10 @@ spec:
     automated:
       prune: true
       selfHeal: true
+  ignoreDifferences:
+    - group: argoproj.io
+      kind: Application
+      name: root
+      jsonPointers:
+        - /metadata/annotations/argocd.argoproj.io~1hydrate
+        - /metadata/annotations/argocd.argoproj.io~1hydrate-timestamp
